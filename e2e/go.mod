@@ -8,7 +8,7 @@ require (
 	github.com/Shopify/toxiproxy/v2 v2.13.0
 	github.com/pflege-de-labs/tranquila v0.0.0
 	github.com/redis/go-redis/v9 v9.23.0
-	github.com/testcontainers/testcontainers-go v0.44.0
+	github.com/testcontainers/testcontainers-go v0.45.0
 )
 
 require (
