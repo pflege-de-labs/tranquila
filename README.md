@@ -768,10 +768,12 @@ podman machine init --rootful && podman machine start
 cd e2e && go test ./...
 ```
 
-No environment variables are needed — the suite configures the runtime itself,
-and skips with an explanation if none is reachable. Apple's native `container`
-CLI is **not** supported (it exposes no Docker-compatible API). Full setup,
-configuration reference and troubleshooting: **[e2e/README.md](e2e/README.md)**.
+With Docker or Podman, no environment variables are needed — the suite configures
+the runtime itself, and skips with an explanation if none is reachable. Apple's
+native `container` works through
+[Socktainer](https://github.com/socktainer/socktainer), which needs two variables.
+Full setup, configuration reference and troubleshooting:
+**[e2e/README.md](e2e/README.md)**.
 
 ## Usage Examples
 
