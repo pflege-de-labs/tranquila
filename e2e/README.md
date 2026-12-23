@@ -7,6 +7,7 @@ approximate with synthetic errors.
 
 - [Quick start](#quick-start)
 - [Setup: macOS with Podman](#setup-macos-with-podman-no-docker-desktop)
+- [Setup: macOS with Apple `container`](#setup-macos-with-apple-container-and-socktainer)
 - [Setup: Linux](#setup-linux)
 - [Setup: CI](#setup-ci)
 - [Configuration reference](#configuration-reference)
@@ -24,8 +25,9 @@ go test ./...
 ```
 
 Expect roughly 3–4 minutes, and about 230 MB of image pulls on the first run
-(Silo 153 MB, Redis 40 MB, Toxiproxy 18 MB, Ryuk 2 MB). No environment
-variables need to be set: `TestMain` configures the runtime itself.
+(Silo 153 MB, Redis 40 MB, Toxiproxy 18 MB, Ryuk 2 MB). With Docker or Podman, no
+environment variables need to be set: `TestMain` configures the runtime itself.
+[Socktainer](#setup-macos-with-apple-container-and-socktainer) needs two.
 
 ```shell
 go test -v ./...                              # per-test progress
@@ -79,16 +81,47 @@ podman machine set --rootful
 podman machine start
 ```
 
-### Apple's native `container` CLI is not supported
+## Setup: macOS with Apple `container` and Socktainer
 
-Apple's Containerization framework and `container` CLI (macOS 26) expose **no
-Docker-compatible API** — they use their own CLI/XPC interface with one VM per
-container, so testcontainers cannot talk to them at all.
-[apple/container#131](https://github.com/apple/container/issues/131) ("Support
-testcontainers?") was closed without a compatibility layer. Third-party shims
-such as [socktainer](https://socktainer.github.io/) exist but describe
-themselves as under heavy development and do not support privileged containers,
-which Ryuk needs. **Use Podman.**
+Verified on macOS 27.3.1 / Apple Silicon with `container` 1.8.0 and Socktainer
+1.8.0, with Ryuk disabled.
+
+Apple's [`container`](https://github.com/apple/container) exposes no
+Docker-compatible API, so testcontainers cannot talk to it directly.
+[Socktainer](https://github.com/socktainer/socktainer) adds one. Each container
+runs in its own VM, so there is no podman machine to size or keep running.
+
+Install the Socktainer release that matches your `container` version, from its
+[releases page](https://github.com/socktainer/socktainer/releases) or with
+`brew install socktainer`. The Homebrew formula also installs Homebrew's
+`container`, so use the release binary if you installed `container` another way.
+
+Start Socktainer and leave it running:
+
+```shell
+socktainer --no-docker-context
+```
+
+Run the suite in a second terminal:
+
+```shell
+cd e2e
+DOCKER_HOST=unix://$HOME/.socktainer/container.sock \
+TESTCONTAINERS_RYUK_DISABLED=true \
+  go test -v ./...
+```
+
+- Set `DOCKER_HOST` explicitly. `TestMain` does not detect Socktainer, and it
+  prefers a podman socket if one exists.
+- Socktainer's own testcontainers guide disables Ryuk. Without Ryuk, only
+  `t.Cleanup` removes containers, so a killed run leaves them behind.
+- Each container gets 1 GiB of memory unless it asks for a different limit.
+- Socktainer's Docker API is partial. If a test fails only here, compare with
+  Docker or Podman before you suspect tranquila.
+
+After a run, the `reaper_default` network and its `socktainer-dns-reaper_default`
+helper container can remain. See [Troubleshooting](#troubleshooting) to list and
+remove leftovers.
 
 ## Setup: Linux
 
@@ -187,8 +220,14 @@ suite in CI and prompted the switch to Silo.
 
 **Tests skip with "no container runtime"**
 
-The machine is not running: `podman machine start` (or start Docker). The skip
-message names the path it tried.
+The runtime is not running: start Docker, `podman machine start`, or `socktainer`.
+The skip message names the path it tried.
+
+**`POST /networks/create` returns 500 "pending operation" (Socktainer)**
+
+A known Socktainer bug with concurrent creation of the same network:
+[socktainer#524](https://github.com/socktainer/socktainer/issues/524). Run the
+suite again.
 
 **Ryuk fails to start and you just need results**
 
@@ -215,6 +254,15 @@ To clear them by hand:
 ```shell
 podman ps -q --filter ancestor=docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z \
   | xargs -r podman rm -f
+```
+
+With Apple `container`, list leftovers and remove them by name:
+
+```shell
+container ls -a
+container network ls
+container delete --force <id>
+container network delete <name>
 ```
 
 Prefer `Ctrl-C` over `kill -9` so cleanup runs. Port conflicts are unlikely
