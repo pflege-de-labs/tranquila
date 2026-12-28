@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    uses: pflege-de-labs/github-workflows/.github/workflows/helm-release.yml@cdedb3bad158c080e98a22fab96b099280b758b5 # v2.0.0
+    uses: pflege-de-labs/github-workflows/.github/workflows/helm-release.yml@cfdce4ad294797101b5719d16bef06fa12e4f7f0 # v2.0.1
     permissions:
       contents: write
       packages: write
